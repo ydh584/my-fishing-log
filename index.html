@@ -148,7 +148,7 @@ textarea{min-height:105px;line-height:1.55}
 .map-gps-control svg{width:25px;height:25px;fill:none;stroke:#1677e8;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .map-gps-control:active{transform:scale(.94)}
 @media(max-width:420px){.map-gps-control{width:43px;height:43px;right:10px;top:10px}}
-</style><meta name="app-build" content="v43-map-environment-small-saved-markers">
+</style><meta name="app-build" content="v44-region-label-right-environment">
 </head>
 <body>
 <header class="app-header"><div class="brand">🎣 My Fishing Log</div><div class="tabs"><button class="active" data-tab="mapPanel">지도</button><button data-tab="writePanel">기록 등록</button><button data-tab="listPanel">내 기록</button></div></header>
@@ -296,7 +296,7 @@ async function lookupRegionName(lat,lng){
   const current=$('regionName');
   if(current)current.textContent=name||'지역명을 확인할 수 없습니다.';
   if(marker && marker.getLatLng().lat===target.lat && marker.getLatLng().lng===target.lng){
-   marker.setPopupContent(name ? `${esc(name)} 낚시 위치` : '선택한 낚시 위치');
+   marker.setPopupContent(name ? esc(name) : '');
   }
  }catch(e){
   const current=$('regionName');
@@ -941,8 +941,8 @@ main{padding:5px 7px 70px}
 <style>
 /* v43: compact environment values displayed directly over the map */
 .map-env-overlay{
- position:absolute;left:9px;bottom:9px;z-index:700;
- width:min(220px,calc(100% - 68px));max-height:112px;overflow:auto;
+ position:absolute;right:9px;top:9px;z-index:700;
+ width:min(205px,calc(100% - 68px));max-height:calc(100% - 70px);overflow:auto;
  padding:7px 9px;border-radius:10px;
  background:rgba(7,35,47,.88);color:#fff;
  box-shadow:0 2px 9px rgba(0,0,0,.35);
