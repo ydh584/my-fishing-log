@@ -148,14 +148,14 @@ textarea{min-height:105px;line-height:1.55}
 .map-gps-control svg{width:25px;height:25px;fill:none;stroke:#1677e8;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .map-gps-control:active{transform:scale(.94)}
 @media(max-width:420px){.map-gps-control{width:43px;height:43px;right:10px;top:10px}}
-</style><meta name="app-build" content="v42-saved-fish-markers-clear-selection">
+</style><meta name="app-build" content="v43-map-environment-small-saved-markers">
 </head>
 <body>
 <header class="app-header"><div class="brand">🎣 My Fishing Log</div><div class="tabs"><button class="active" data-tab="mapPanel">지도</button><button data-tab="writePanel">기록 등록</button><button data-tab="listPanel">내 기록</button></div></header>
 <main>
 <section id="mapPanel" class="panel active">
 <div class="mode"><button id="esriBtn" class="active">고화질 위성</button><button id="seaBtn">일반지도</button><button class="primary" id="toRecord" style="margin:0;min-height:45px;padding:8px">이 위치로 낚시 기록하기</button></div>
-<div id="map"><button id="gpsBtn" class="map-gps-control" type="button" aria-label="현재 위치로 이동" title="현재 위치로 이동"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.2"></circle><circle cx="12" cy="12" r="2.1"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg></button></div>
+<div id="map"><button id="gpsBtn" class="map-gps-control" type="button" aria-label="현재 위치로 이동" title="현재 위치로 이동"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.2"></circle><circle cx="12" cy="12" r="2.1"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg></button><div id="mapEnvOverlay" class="map-env-overlay" aria-live="polite"><b>바다 환경</b><span>위치를 선택하면 표시됩니다.</span></div></div>
 <div id="mapStatus" class="hint">지도를 누르면 선택한 위치의 날씨와 바다환경 정보를 조회합니다.</div><div id="placeInfo" class="card"><b>선택 위치</b><div class="hint">지도에서 낚시 위치를 선택해 주세요.</div></div>
 <div class="card"><h3>선택 위치 바다 환경</h3><div class="weather" id="weather"><div class="empty">지도에서 낚시 위치를 선택해 주세요.</div></div><div class="hint">날씨·바람·파고·수온은 Open-Meteo 모델값입니다. 관측소 실측값과 다를 수 있습니다.</div></div>
 <div class="card">
@@ -257,6 +257,7 @@ function removeSelectionMarker(clearDetails=true){
   const coords=$('coords');if(coords)coords.value='';
   if($('placeInfo'))$('placeInfo').innerHTML='<b>선택 위치</b><div class="hint">지도에서 낚시 위치를 선택해 주세요.</div>';
   if($('weather'))$('weather').innerHTML='<div class="empty">지도에서 낚시 위치를 선택해 주세요.</div>';
+  renderMapEnvironment(null,false);
   status('선택 위치 표시를 닫았습니다. 지도에서 다시 위치를 선택해 주세요.');
  }
 }
@@ -294,6 +295,9 @@ async function lookupRegionName(lat,lng){
   const name=[region,detail].filter(Boolean).join(' ');
   const current=$('regionName');
   if(current)current.textContent=name||'지역명을 확인할 수 없습니다.';
+  if(marker && marker.getLatLng().lat===target.lat && marker.getLatLng().lng===target.lng){
+   marker.setPopupContent(name ? `${esc(name)} 낚시 위치` : '선택한 낚시 위치');
+  }
  }catch(e){
   const current=$('regionName');
   if(current)current.textContent='지역명 조회 실패 · 좌표로 위치 확인 가능';
@@ -474,10 +478,17 @@ async function loadTide(){
  }catch(e){$('tideInfo').textContent='물때 조회 실패: '+e.message+' (인증키 활용신청 승인 여부와 브라우저 인터넷 연결을 확인해 주세요.)';}
 }
 
+function renderMapEnvironment(items, loading=false){
+ const panel=$('mapEnvOverlay');if(!panel)return;
+ if(loading){panel.innerHTML='<b>바다 환경</b><span class="map-env-muted">환경정보 조회 중…</span>';return;}
+ if(!items||!items.length){panel.innerHTML='<b>바다 환경</b><span class="map-env-muted">위치를 선택하면 표시됩니다.</span>';return;}
+ panel.innerHTML='<b>선택 위치 환경정보</b><div class="map-env-grid">'+items.map(([k,v])=>`<div class="map-env-item">${esc(k)} · ${esc(String(v))}</div>`).join('')+'</div>';
+}
 async function loadWeather(){
  if(!selected)return;
  const point={lat:Number(selected.lat),lng:Number(selected.lng)};
  $('weather').innerHTML='<div class="empty">선택 위치의 날씨와 바다환경을 조회하고 있습니다…</div>';
+ renderMapEnvironment(null,true);
  const weatherVars='temperature_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m';
  const marineVars='wave_height,wave_direction,wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction';
  const weatherUrl=`https://api.open-meteo.com/v1/forecast?latitude=${point.lat}&longitude=${point.lng}&current=${weatherVars}&hourly=${weatherVars}&forecast_days=2&wind_speed_unit=ms&timezone=Asia%2FSeoul`;
@@ -538,6 +549,14 @@ async function loadWeather(){
  weatherData={wind:wc.wind_speed_10m,windDir:wc.wind_direction_10m,wave:mc.wave_height,waveDir:mc.wave_direction,wavePeriod:mc.wave_period,currentVelocity:mc.ocean_current_velocity,currentDir:mc.ocean_current_direction,temp:mc.sea_surface_temperature,airTemp:wc.temperature_2m,weatherCode:wc.weather_code,weather:weatherOK?weatherText(wc.weather_code,wc.is_day):'자료 없음',time:wc.time||mc.time||''};
  const errors=[];if(!weatherOK)errors.push('날씨 조회 실패: '+weatherError);if(!marineOK)errors.push('해양 조회 실패: '+marineError);
  $('weather').innerHTML=cards.map(([key,value])=>`<div class="metric"><small>${key}</small><b style="font-size:${key==='기준시각'?'12':'16'}px">${esc(String(value))}</b></div>`).join('')+(errors.length?`<div class="empty" style="grid-column:1/-1">${errors.map(esc).join('<br>')}<br>인터넷 연결을 확인한 뒤 다시 불러오기를 눌러 주세요.</div>`:'');
+ renderMapEnvironment([
+  ['날씨',weatherOK?weatherText(wc.weather_code,wc.is_day):'자료 없음'],
+  ['기온',weatherOK?val(wc.temperature_2m,'°C'):'자료 없음'],
+  ['바람',weatherOK?`${direction(wc.wind_direction_10m)} ${val(wc.wind_speed_10m,'m/s')}`:'자료 없음'],
+  ['파고',marineOK?val(mc.wave_height,'m',2):'자료 없음'],
+  ['파향',marineOK?direction(mc.wave_direction):'자료 없음'],
+  ['수온',marineOK?val(mc.sea_surface_temperature,'°C'):'자료 없음']
+ ]);
  $('windDir').value=weatherOK?direction(wc.wind_direction_10m):'';
  $('wind').value=wc.wind_speed_10m??'';$('wave').value=mc.wave_height??'';
  $('waveDir').value=marineOK?direction(mc.wave_direction):'';$('airTemp').value=wc.temperature_2m??'';
@@ -582,7 +601,7 @@ function renderSavedRecordMarkers(){
   const name=String(r.place||'장소 미입력');
   const savedMarker=L.marker([Number(r.lat),Number(r.lng)],{
    title:name+' · '+String(r.date||''),
-   icon:L.divIcon({className:'saved-record-marker-wrap',html:'<div class="saved-record-pin"><span>🐟</span></div>',iconSize:[38,44],iconAnchor:[19,42],popupAnchor:[0,-38]})
+   icon:L.divIcon({className:'saved-record-marker-wrap',html:'<div class="saved-record-pin"><span>🐟</span></div>',iconSize:[19,22],iconAnchor:[9,21],popupAnchor:[0,-20]})
   });
   savedMarker.options.recordId=String(r.id);
   savedMarker.addTo(savedRecordsLayer)
@@ -917,4 +936,23 @@ main{padding:5px 7px 70px}
 .saved-record-marker-wrap{background:transparent;border:0}
 .saved-record-pin{width:34px;height:34px;position:relative;display:flex;align-items:center;justify-content:center;background:#16834a;border:3px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 8px rgba(0,0,0,.55)}
 .saved-record-pin span{display:block;font-size:17px;line-height:1;transform:rotate(45deg);filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+</style>
+
+<style>
+/* v43: compact environment values displayed directly over the map */
+.map-env-overlay{
+ position:absolute;left:9px;bottom:9px;z-index:700;
+ width:min(220px,calc(100% - 68px));max-height:112px;overflow:auto;
+ padding:7px 9px;border-radius:10px;
+ background:rgba(7,35,47,.88);color:#fff;
+ box-shadow:0 2px 9px rgba(0,0,0,.35);
+ font-size:10px;line-height:1.35;pointer-events:auto
+}
+.map-env-overlay b{display:block;font-size:11px;margin-bottom:4px;color:#bdeef0}
+.map-env-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px}
+.map-env-item{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.map-env-overlay .map-env-muted{opacity:.85}
+.saved-record-pin{width:17px;height:17px;border-width:2px;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.saved-record-pin span{font-size:9px}
+.saved-record-marker-wrap{width:19px!important;height:22px!important}
 </style>
