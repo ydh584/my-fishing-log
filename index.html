@@ -148,7 +148,7 @@ textarea{min-height:105px;line-height:1.55}
 .map-gps-control svg{width:25px;height:25px;fill:none;stroke:#1677e8;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .map-gps-control:active{transform:scale(.94)}
 @media(max-width:420px){.map-gps-control{width:43px;height:43px;right:10px;top:10px}}
-</style><meta name="app-build" content="v39-region-name-weather">
+</style><meta name="app-build" content="v42-saved-fish-markers-clear-selection">
 </head>
 <body>
 <header class="app-header"><div class="brand">🎣 My Fishing Log</div><div class="tabs"><button class="active" data-tab="mapPanel">지도</button><button data-tab="writePanel">기록 등록</button><button data-tab="listPanel">내 기록</button></div></header>
@@ -224,7 +224,7 @@ textarea{min-height:105px;line-height:1.55}
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-const $=id=>document.getElementById(id);let selected=null,weatherData=null,marker=null,editingId=null,currentLocationMarker=null,currentAccuracyCircle=null;
+const $=id=>document.getElementById(id);let selected=null,weatherData=null,marker=null,selectionPopupCloseHandler=null,editingId=null,currentLocationMarker=null,currentAccuracyCircle=null;
 const map=L.map('map',{zoomControl:true,preferCanvas:false}).setView([35.95,129.45],8);
 // 저장된 낚시 기록 표시는 선택 위치 마커와 별도 레이어로 유지합니다.
 const savedRecordsLayer=L.layerGroup().addTo(map);
@@ -247,10 +247,30 @@ function setMapMode(mode){
  setTimeout(()=>map.invalidateSize(),80);
 }
 $('esriBtn').onclick=()=>setMapMode('esri');
+function removeSelectionMarker(clearDetails=true){
+ if(marker){
+  if(selectionPopupCloseHandler)marker.off('popupclose',selectionPopupCloseHandler);
+  marker.remove();marker=null;selectionPopupCloseHandler=null;
+ }
+ selected=null;
+ if(clearDetails){
+  const coords=$('coords');if(coords)coords.value='';
+  if($('placeInfo'))$('placeInfo').innerHTML='<b>선택 위치</b><div class="hint">지도에서 낚시 위치를 선택해 주세요.</div>';
+  if($('weather'))$('weather').innerHTML='<div class="empty">지도에서 낚시 위치를 선택해 주세요.</div>';
+  status('선택 위치 표시를 닫았습니다. 지도에서 다시 위치를 선택해 주세요.');
+ }
+}
 async function choose(latlng){
  selected={lat:Number(latlng.lat),lng:Number(latlng.lng)};
- if(marker)marker.remove();
+ // 새 위치를 선택할 때 이전 선택 마커의 닫힘 이벤트가 새 좌표를 지우지 않도록 먼저 분리합니다.
+ if(marker){if(selectionPopupCloseHandler)marker.off('popupclose',selectionPopupCloseHandler);marker.remove();marker=null;selectionPopupCloseHandler=null;}
  marker=L.marker([selected.lat,selected.lng]).addTo(map).bindPopup('선택한 낚시 위치').openPopup();
+ const thisMarker=marker;
+ selectionPopupCloseHandler=()=>{
+  if(marker!==thisMarker)return;
+  removeSelectionMarker(true);
+ };
+ marker.on('popupclose',selectionPopupCloseHandler);
  status(`선택 좌표: ${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}`);
  $('coords').value=`${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}`;
  $('placeInfo').innerHTML=`<b>📍 선택 위치</b><div id="regionName" class="hint">지역명 확인 중…</div><div class="hint">위도 ${selected.lat.toFixed(5)} · 경도 ${selected.lng.toFixed(5)}</div><div class="hint">선택한 위치의 날씨와 바다환경 정보를 조회하고 있습니다.</div>`;
@@ -269,7 +289,7 @@ async function lookupRegionName(lat,lng){
   const data=await res.json();
   if(!selected||selected.lat!==target.lat||selected.lng!==target.lng)return;
   const a=data.address||{};
-  const region=a.city||a.town||a.municipality||a.county||a.state_district||a.state||a.province||'';
+  const region=a.city||a.town||a.municipality||a.city_district||a.county||a.district||a.state_district||a.province||a.state||'';
   const detail=[a.suburb||a.village||a.hamlet||a.neighbourhood].filter(Boolean)[0]||'';
   const name=[region,detail].filter(Boolean).join(' ');
   const current=$('regionName');
@@ -560,13 +580,17 @@ function renderSavedRecordMarkers(){
  getRecords().forEach(r=>{
   if(r.lat==null||r.lng==null||!Number.isFinite(Number(r.lat))||!Number.isFinite(Number(r.lng)))return;
   const name=String(r.place||'장소 미입력');
-  L.marker([Number(r.lat),Number(r.lng)],{title:name+' · '+String(r.date||'')})
-   .addTo(savedRecordsLayer)
+  const savedMarker=L.marker([Number(r.lat),Number(r.lng)],{
+   title:name+' · '+String(r.date||''),
+   icon:L.divIcon({className:'saved-record-marker-wrap',html:'<div class="saved-record-pin"><span>🐟</span></div>',iconSize:[38,44],iconAnchor:[19,42],popupAnchor:[0,-38]})
+  });
+  savedMarker.options.recordId=String(r.id);
+  savedMarker.addTo(savedRecordsLayer)
    .bindPopup(recordPopupContent(r),{maxWidth:300,minWidth:220,maxHeight:280,autoPan:true})
    .bindTooltip(esc(name),{direction:'top',offset:[0,-12],className:'saved-place-label'});
  });
 }
-function resetEditor(){editingId=null;$('save').textContent='기록 저장';$('cancelEdit').style.display='none';['place','coords','species','count','size','gear','windDir','wind','wave','waveDir','airTemp','temp','memo','observedWindDir','observedWind','observedWave','observedWaveDir','observedAirTemp','observedTemp','recordHighTide','recordLowTide'].forEach(id=>$(id).value='');$('weatherCondition').value='';$('observedWeather').value='';$('recordTide').value='';window.setFishPhotoData?.('');window.setFishCountData?.([]);selected=null;weatherData=null;window.lastTideData=null;$('tideDate').value=localDateString();updateMoon();updateRecordMoon();if(marker){marker.remove();marker=null;}}
+function resetEditor(){editingId=null;$('save').textContent='기록 저장';$('cancelEdit').style.display='none';['place','coords','species','count','size','gear','windDir','wind','wave','waveDir','airTemp','temp','memo','observedWindDir','observedWind','observedWave','observedWaveDir','observedAirTemp','observedTemp','recordHighTide','recordLowTide'].forEach(id=>$(id).value='');$('weatherCondition').value='';$('observedWeather').value='';$('recordTide').value='';window.setFishPhotoData?.('');window.setFishCountData?.([]);selected=null;weatherData=null;window.lastTideData=null;$('tideDate').value=localDateString();updateMoon();updateRecordMoon();if(marker){if(selectionPopupCloseHandler)marker.off('popupclose',selectionPopupCloseHandler);marker.remove();marker=null;selectionPopupCloseHandler=null;}}
 function beginEdit(id){const r=getRecords().find(x=>String(x.id)===String(id));if(!r)return;editingId=r.id;$('date').value=r.date||'';$('place').value=r.place||'';$('coords').value=r.coords||(r.lat!=null&&r.lng!=null?`${r.lat}, ${r.lng}`:'');$('species').value=r.species||'';$('count').value=r.count||'';$('size').value=r.size||'';$('gear').value=r.gear||'';$('windDir').value=r.windDir||'';$('wind').value=r.wind||'';$('wave').value=r.wave||'';$('waveDir').value=r.waveDir||'';$('airTemp').value=r.airTemp||'';$('weatherCondition').value=r.weather||'';$('temp').value=r.temp||'';$('memo').value=r.memo||'';$('observedWindDir').value=r.observedWindDir||'';$('observedWind').value=r.observedWind||'';$('observedWave').value=r.observedWave||'';$('observedWaveDir').value=r.observedWaveDir||'';$('observedAirTemp').value=r.observedAirTemp||'';$('observedWeather').value=r.observedWeather||'';$('observedTemp').value=r.observedTemp||'';$('recordTide').value=r.recordTide||'';$('recordHighTide').value=r.recordHighTide||'';$('recordLowTide').value=r.recordLowTide||'';window.setFishPhotoData?.(r.fishPhoto||'');window.setFishCountData?.(r.fishCounts||[]);window.setFishDetectionData?.(r.fishDetections||[]);$('tideDate').value=r.date||r.tideDate||localDateString();updateMoon();updateRecordMoon();window.lastTideData=r.tideSnapshot||null;selected=(r.lat!=null&&r.lng!=null)?{lat:Number(r.lat),lng:Number(r.lng)}:null;weatherData={time:r.weatherTime||''};$('save').textContent='수정 내용 저장';$('cancelEdit').style.display='block';document.querySelector('[data-tab="writePanel"]').click();}
 $('cancelEdit').onclick=()=>{if(confirm('수정을 취소할까요? 입력한 변경사항은 저장되지 않습니다.')){resetEditor();document.querySelector('[data-tab="listPanel"]').click();}};
 $('save').onclick=()=>{const reviewedFish=window.getFishCountData?.()||[];const reviewedTotal=reviewedFish.reduce((sum,f)=>sum+(Number(f.count)||0),0);const reviewedSpecies=reviewedFish.map(f=>f.species).join(', ');const r={id:editingId??Date.now(),date:$('date').value,place:$('place').value.trim(),coords:$('coords').value,lat:selected?.lat??null,lng:selected?.lng??null,species:reviewedFish.length?reviewedSpecies:$('species').value,count:reviewedFish.length?String(reviewedTotal):$('count').value,size:$('size').value,gear:$('gear').value,windDir:$('windDir').value,wind:$('wind').value,wave:$('wave').value,waveDir:$('waveDir').value,airTemp:$('airTemp').value,weather:$('weatherCondition').value,temp:$('temp').value,memo:$('memo').value,weatherTime:weatherData?.time||'',observedWindDir:$('observedWindDir').value,observedWind:$('observedWind').value,observedWave:$('observedWave').value,observedWaveDir:$('observedWaveDir').value,observedAirTemp:$('observedAirTemp').value,observedWeather:$('observedWeather').value,observedTemp:$('observedTemp').value,recordTide:$('recordTide').value,recordHighTide:$('recordHighTide').value,recordLowTide:$('recordLowTide').value,observedAt:new Date().toISOString(),tideDate:$('date').value,moonInfo:(()=>{const p=window.lastMoonData&&window.lastMoonData.date===$('date').value?window.lastMoonData:moonPhase($('date').value);return `${p.name} · ${Number(p.age).toFixed(1)}일 · 밝기 ${(Number(p.illumination)*100).toFixed(0)}%`})(),moonAge:(window.lastMoonData&&window.lastMoonData.date===$('date').value?window.lastMoonData:moonPhase($('date').value)).age,moonIllumination:(window.lastMoonData&&window.lastMoonData.date===$('date').value?window.lastMoonData:moonPhase($('date').value)).illumination,moonSnapshot:(window.lastMoonData&&window.lastMoonData.date===$('date').value?window.lastMoonData:null),tideSnapshot:window.lastTideData||null,marineSnapshot:weatherData?{wavePeriod:weatherData.wavePeriod,currentVelocity:weatherData.currentVelocity,currentDir:weatherData.currentDir}:null,fishPhoto:window.getFishPhotoData?.()||'',fishCounts:window.getFishCountData?.()||[],fishDetections:window.getFishDetectionData?.()||[]};if(!r.date){alert('날짜를 입력해 주세요.');return}if(!r.place){alert('장소명을 입력해 주세요. 예: 감포항 방파제');$('place').focus();return}if(r.lat==null||r.lng==null){alert('지도에서 낚시 위치를 먼저 선택해 주세요.');return}const a=getRecords();if(editingId!==null){const i=a.findIndex(x=>String(x.id)===String(editingId));if(i<0){alert('수정할 기록을 찾을 수 없습니다.');return}a[i]=r;}else{a.unshift(r);}localStorage.setItem('myFishingLogRecords',JSON.stringify(a));renderSavedRecordMarkers();alert(editingId!==null?'기록을 수정했습니다.':'기록을 저장했습니다.');resetEditor();document.querySelector('[data-tab="listPanel"]').click()};
@@ -613,7 +637,7 @@ function recordPopupContent(r){
   <div style="font-size:11px;color:#666;margin-top:7px">${Number(r.lat).toFixed(5)}, ${Number(r.lng).toFixed(5)}</div>
  </div>`;
 }
-window.showOnMap=id=>{const r=getRecords().find(x=>String(x.id)===String(id));if(r&&r.lat!=null&&r.lng!=null){document.querySelector('[data-tab="mapPanel"]').click();selected={lat:Number(r.lat),lng:Number(r.lng)};$('coords').value=`${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}`;if(marker)marker.remove();map.setView([selected.lat,selected.lng],15);marker=L.marker([selected.lat,selected.lng]).addTo(map);const name=String(r.place||'장소 미입력');marker.bindPopup(recordPopupContent(r),{maxWidth:300, minWidth:220, maxHeight:280, autoPan:true});marker.bindTooltip(esc(name),{permanent:true,direction:'top',offset:[0,-12],className:'saved-place-label'}).openTooltip();status(`저장 장소: ${name} · 위치 표시를 누르면 전체 기록을 볼 수 있습니다.`);$('placeInfo').innerHTML=`<b>저장한 낚시 장소</b><div class="hint">${esc(name)} · ${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}</div><div class="hint">지도 위 위치 표시를 누르면 저장한 기록 전체가 열립니다.</div>`;loadWeather();}else{alert('이 기록에는 좌표가 없습니다. 지도에서 위치를 선택해 다시 저장해 주세요.')}};
+window.showOnMap=id=>{const r=getRecords().find(x=>String(x.id)===String(id));if(r&&r.lat!=null&&r.lng!=null){document.querySelector('[data-tab="mapPanel"]').click();selected={lat:Number(r.lat),lng:Number(r.lng)};$('coords').value=`${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}`;if(marker){if(selectionPopupCloseHandler)marker.off('popupclose',selectionPopupCloseHandler);marker.remove();marker=null;selectionPopupCloseHandler=null;}map.setView([selected.lat,selected.lng],15);const name=String(r.place||'장소 미입력');let savedMarker=null;savedRecordsLayer.eachLayer(layer=>{if(String(layer.options.recordId)===String(r.id))savedMarker=layer;});if(savedMarker)savedMarker.openPopup();status(`저장 장소: ${name} · 초록색 물고기 표식은 저장된 기록입니다.`);$('placeInfo').innerHTML=`<b>저장한 낚시 장소</b><div id="regionName" class="hint">지역명 확인 중…</div><div class="hint">${esc(name)} · ${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}</div><div class="hint">초록색 물고기 표식을 누르면 저장한 기록을 볼 수 있습니다.</div>`;lookupRegionName(selected.lat,selected.lng);loadWeather();}else{alert('이 기록에는 좌표가 없습니다. 지도에서 위치를 선택해 다시 저장해 주세요.')}};
 $('export').onclick=()=>{const blob=new Blob([JSON.stringify(getRecords(),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='my-fishing-log-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('importBtn').onclick=()=>$('importFile').click();
 $('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d))throw Error();localStorage.setItem('myFishingLogRecords',JSON.stringify([...d,...getRecords()]));renderRecords();renderSavedRecordMarkers();alert('백업을 불러왔습니다.')}catch{alert('올바른 백업 파일이 아닙니다.')}e.target.value=''};
@@ -886,4 +910,11 @@ main{padding:5px 7px 70px}
  .app-header .brand{font-size:11px}
  .app-header .tabs button{font-size:9px}
 }
+</style>
+
+<style>
+/* v42: saved fishing records use a distinct green fish pin */
+.saved-record-marker-wrap{background:transparent;border:0}
+.saved-record-pin{width:34px;height:34px;position:relative;display:flex;align-items:center;justify-content:center;background:#16834a;border:3px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 8px rgba(0,0,0,.55)}
+.saved-record-pin span{display:block;font-size:17px;line-height:1;transform:rotate(45deg);filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
 </style>
