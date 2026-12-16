@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#092b3a"><title>My Fishing Log · Premium Ocean v33</title>
+<meta name="theme-color" content="#092b3a"><title>My Fishing Log · Premium Ocean v38</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{--navy:#092b3a;--teal:#087f8c;--bg:#f2f6f7;--line:#dce6e8;--muted:#64777d}
@@ -147,11 +147,8 @@ textarea{min-height:105px;line-height:1.55}
 .map-gps-control{position:absolute;right:12px;top:12px;bottom:auto;z-index:1000;width:46px;height:46px;flex:0 0 46px;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.28);display:grid;place-items:center;padding:10px;cursor:pointer}
 .map-gps-control svg{width:25px;height:25px;fill:none;stroke:#1677e8;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .map-gps-control:active{transform:scale(.94)}
-.harbor-pin{background:#fff;border:2px solid #087f8c;border-radius:50% 50% 50% 0;transform:rotate(-45deg);width:22px;height:22px;box-shadow:0 1px 5px #0006;display:flex;align-items:center;justify-content:center}
-.harbor-pin span{transform:rotate(45deg);font-size:11px;line-height:1}
-.harbor-label{background:#fff;border:1px solid #087f8c;color:#123f4c;font-weight:800;padding:3px 6px;border-radius:6px;box-shadow:0 1px 5px #0004}
 @media(max-width:420px){.map-gps-control{width:43px;height:43px;right:10px;top:10px}}
-</style><meta name="app-build" content="v37-named-harbors-weather-retry">
+</style><meta name="app-build" content="v38-no-place-labels-weather-retry">
 </head>
 <body>
 <header class="app-header"><div class="brand">🎣 My Fishing Log</div><div class="tabs"><button class="active" data-tab="mapPanel">지도</button><button data-tab="writePanel">기록 등록</button><button data-tab="listPanel">내 기록</button></div></header>
@@ -159,8 +156,8 @@ textarea{min-height:105px;line-height:1.55}
 <section id="mapPanel" class="panel active">
 <div class="mode"><button id="esriBtn" class="active">고화질 위성</button><button id="seaBtn">일반지도</button><button class="primary" id="toRecord" style="margin:0;min-height:45px;padding:8px">이 위치로 낚시 기록하기</button></div>
 <div id="map"><button id="gpsBtn" class="map-gps-control" type="button" aria-label="현재 위치로 이동" title="현재 위치로 이동"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.2"></circle><circle cx="12" cy="12" r="2.1"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg></button></div>
-<div id="mapStatus" class="hint">지도를 누르면 해당 위치의 바다환경 정보를 확인할 수 있습니다.</div><div id="placeInfo" class="card"><b>선택 위치</b><div class="hint">지도에서 항구·방파제 또는 바다를 선택해 주세요.</div></div>
-<div class="card"><h3>선택 위치 바다 환경</h3><div class="weather" id="weather"><div class="empty">지도에서 위치를 선택해 주세요.</div></div><div class="hint">날씨·바람·파고·수온은 Open-Meteo 모델값입니다. 관측소 실측값과 다를 수 있습니다.</div></div>
+<div id="mapStatus" class="hint">지도를 누르면 선택한 위치의 날씨와 바다환경 정보를 조회합니다.</div><div id="placeInfo" class="card"><b>선택 위치</b><div class="hint">지도에서 낚시 위치를 선택해 주세요.</div></div>
+<div class="card"><h3>선택 위치 바다 환경</h3><div class="weather" id="weather"><div class="empty">지도에서 낚시 위치를 선택해 주세요.</div></div><div class="hint">날씨·바람·파고·수온은 Open-Meteo 모델값입니다. 관측소 실측값과 다를 수 있습니다.</div></div>
 <div class="card">
  <h3>🌙 달 모양 · 월령</h3>
  <div class="moon-preview"><span id="mapMoonIcon" style="font-size:35px">🌙</span><div><b id="mapMoonName">날짜 선택 후 표시</b><small id="mapMoonDetail">출조 날짜의 달 모양과 밝기를 기록합니다.</small></div></div>
@@ -249,44 +246,15 @@ function setMapMode(mode){
 }
 $('esriBtn').onclick=()=>setMapMode('esri');
 async function choose(latlng){
- selected={lat:latlng.lat,lng:latlng.lng};if(marker)marker.remove();
- marker=L.marker(latlng).addTo(map).bindPopup('선택한 위치').openPopup();
+ selected={lat:Number(latlng.lat),lng:Number(latlng.lng)};
+ if(marker)marker.remove();
+ marker=L.marker([selected.lat,selected.lng]).addTo(map).bindPopup('선택한 낚시 위치').openPopup();
  status(`선택 좌표: ${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}`);
  $('coords').value=`${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}`;
- $('placeInfo').innerHTML=`<b>📍 선택 위치 정보</b><div class="hint">위도 ${selected.lat.toFixed(5)} · 경도 ${selected.lng.toFixed(5)}</div><div class="hint">주변 지명을 확인하고 바다환경 정보를 불러오는 중입니다.</div>`;
+ $('placeInfo').innerHTML=`<b>📍 선택 위치</b><div class="hint">위도 ${selected.lat.toFixed(5)} · 경도 ${selected.lng.toFixed(5)}</div><div class="hint">선택한 위치의 날씨와 바다환경 정보를 조회하고 있습니다.</div>`;
  loadWeather();
- try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${selected.lat}&lon=${selected.lng}&zoom=18&addressdetails=1&accept-language=ko`);if(r.ok){const d=await r.json(),a=d.address||{},parts=[a.province||a.state,a.city||a.county||a.city_district,a.suburb||a.town||a.village,a.harbour||a.port||a.marina||a.road].filter(Boolean);const label=parts.join(' · ')||d.name||'주변 지명 정보 없음';$('placeInfo').innerHTML=`<b>📍 ${esc(label)}</b><div class="hint">위도 ${selected.lat.toFixed(5)} · 경도 ${selected.lng.toFixed(5)}</div><div class="hint">선택한 지점의 바다환경 정보는 아래에서 확인할 수 있습니다.</div>`;const place=$('place');if(place&&!place.value&&label!=='주변 지명 정보 없음')place.value=label;if(marker)marker.setPopupContent(esc(label));}}
- catch(e){}
 }
 map.on('click',e=>choose(e.latlng));
-// 항구·방파제 지명: 화면 범위 안의 OSM 자료를 여러 공개 서버에서 조회합니다.
-const harborLayer=L.layerGroup().addTo(map);let harborTimer=null,lastHarborBox='';
-async function loadHarbors(){
- const b=map.getBounds(),box=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(v=>v.toFixed(3)).join(',');
- if(box===lastHarborBox||map.getZoom()<8)return;
- const q=`[out:json][timeout:25];(nwr["harbour"](${box});nwr["man_made"="breakwater"](${box});nwr["man_made"="pier"](${box});nwr["leisure"="marina"](${box});nwr["seamark:type"~"harbour|breakwater"](${box}););out center tags;`;
- const endpoints=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
- let data=null,lastError=null;
- for(const endpoint of endpoints){try{const res=await fetch(endpoint+'?data='+encodeURIComponent(q));if(!res.ok)throw Error('응답 '+res.status);data=await res.json();break}catch(e){lastError=e}}
- if(!data){lastHarborBox='';status('항구·방파제 지명 서버에 연결하지 못했습니다. 잠시 후 지도를 움직이거나 다시 열어 주세요.');console.warn(lastError);return}
- harborLayer.clearLayers();
- const shown=new Set();
- for(const el of data.elements||[]){
-  const lat=el.lat??el.center?.lat,lon=el.lon??el.center?.lon;if(!Number.isFinite(lat)||!Number.isFinite(lon))continue;
-  const tags=el.tags||{},isBreak=tags.man_made==='breakwater'||tags['seamark:type']==='breakwater';
-  // 실제 이름이 등록된 시설만 표시합니다. 이름이 없으면 '방파제' 같은 임의 문구도 만들지 않습니다.
-  const name=String(tags['name:ko']||tags.name||tags['seamark:name']||tags['alt_name:ko']||tags.alt_name||tags['name:en']||'').trim();
-  if(!name||/^이름\s*없는|^(방파제|항구|선착장)$/i.test(name))continue;
-  const key=name.normalize('NFKC').replace(/\s+/g,' ').toLowerCase()+'|'+lat.toFixed(3)+'|'+lon.toFixed(3);
-  if(shown.has(key))continue;shown.add(key);
-  const icon=L.divIcon({className:'',html:`<div class="harbor-pin"><span>${isBreak?'▰':'⚓'}</span></div>`,iconSize:[22,22],iconAnchor:[11,22]});
-  L.marker([lat,lon],{icon}).addTo(harborLayer).bindTooltip(esc(name),{permanent:true,direction:'top',offset:[0,-18],className:'harbor-label'}).on('click',()=>choose({lat,lng:lon}));
- }
- lastHarborBox=box;
- if(!(data.elements||[]).length){lastHarborBox='';status('현재 지도 범위에 등록된 항구·방파제 자료가 없습니다. 조금 더 확대하거나 지도를 이동해 주세요.');}
-}
-map.on('moveend',()=>{clearTimeout(harborTimer);harborTimer=setTimeout(loadHarbors,700)});
-map.whenReady(()=>setTimeout(loadHarbors,800));
 $('seaBtn').onclick=()=>setMapMode('sea');
 $('gpsBtn').onclick=()=>{
  if(!navigator.geolocation){status('이 브라우저에서 위치 기능을 지원하지 않습니다. HTTPS 주소로 앱을 열어 주세요.');return}
@@ -465,24 +433,49 @@ async function loadWeather(){
  if(!selected)return;
  const point={lat:Number(selected.lat),lng:Number(selected.lng)};
  $('weather').innerHTML='<div class="empty">선택 위치의 날씨와 바다환경을 조회하고 있습니다…</div>';
- const weatherUrl=`https://api.open-meteo.com/v1/forecast?latitude=${point.lat}&longitude=${point.lng}&current=temperature_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m&wind_speed_unit=ms&timezone=Asia%2FSeoul`;
- const marineUrl=(cell)=>`https://marine-api.open-meteo.com/v1/marine?latitude=${point.lat}&longitude=${point.lng}&current=wave_height,wave_direction,wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&temperature_unit=celsius&wind_speed_unit=ms&timezone=Asia%2FSeoul&cell_selection=${cell}`;
+ const weatherVars='temperature_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m';
+ const marineVars='wave_height,wave_direction,wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction';
+ const weatherUrl=`https://api.open-meteo.com/v1/forecast?latitude=${point.lat}&longitude=${point.lng}&current=${weatherVars}&hourly=${weatherVars}&forecast_days=2&wind_speed_unit=ms&timezone=Asia%2FSeoul`;
+ const marineUrl=(cell)=>`https://marine-api.open-meteo.com/v1/marine?latitude=${point.lat}&longitude=${point.lng}&current=${marineVars}&hourly=${marineVars}&forecast_days=2&temperature_unit=celsius&wind_speed_unit=ms&timezone=Asia%2FSeoul&cell_selection=${cell}`;
  async function getJson(url){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);
-  try{const response=await fetch(url,{signal:controller.signal,headers:{Accept:'application/json'},cache:'no-store'});const data=await response.json().catch(()=>({}));if(!response.ok||data.error)throw Error(data.reason||`서버 응답 ${response.status}`);return data}
-  finally{clearTimeout(timer)}
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+  try{
+   const response=await fetch(url,{signal:controller.signal,headers:{Accept:'application/json'},cache:'no-store'});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok||data.error)throw Error(data.reason||`서버 응답 ${response.status}`);
+   return data;
+  }finally{clearTimeout(timer)}
  }
- const [weatherResult,marineResult]=await Promise.allSettled([getJson(weatherUrl),getJson(marineUrl('sea'))]);
- let w=weatherResult.status==='fulfilled'?weatherResult.value:null;
- let m=marineResult.status==='fulfilled'?marineResult.value:null;
- // 해안의 육지/바다 경계 좌표에서 sea 격자가 없으면 가장 가까운 해양 격자로 한 번 더 조회합니다.
- if(!m||!m.current){try{m=await getJson(marineUrl('nearest'))}catch(e){if(!m)marineResult.reason=e}}
+ function hasValues(obj){return !!obj&&Object.entries(obj).some(([k,v])=>k!=='time'&&k!=='interval'&&v!==null&&v!==undefined)}
+ function closestHourly(data){
+  const h=data?.hourly;if(!h?.time?.length)return {};
+  const now=Date.now();let best=0,delta=Infinity;
+  h.time.forEach((t,i)=>{const d=Math.abs(new Date(t).getTime()-now);if(Number.isFinite(d)&&d<delta){delta=d;best=i}});
+  const out={time:h.time[best]};
+  Object.keys(h).forEach(k=>{if(k!=='time')out[k]=h[k]?.[best]??null});
+  return out;
+ }
+ function selectConditions(data){
+  if(hasValues(data?.current))return data.current;
+  return closestHourly(data);
+ }
+ let weatherDataResult=null,marineDataResult=null,weatherError='',marineError='';
+ try{weatherDataResult=await getJson(weatherUrl)}catch(e){weatherError=e?.message||'날씨 서버 연결 실패'}
+ // Marine API prefers sea cells at the coast; if the selected coordinate has no sea cell,
+ // retry with nearest, then use hourly forecast values if current values are unavailable.
+ try{
+  marineDataResult=await getJson(marineUrl('sea'));
+  if(!hasValues(marineDataResult?.current)&&!hasValues(closestHourly(marineDataResult)))
+   marineDataResult=await getJson(marineUrl('nearest'));
+ }catch(e){
+  marineError=e?.message||'해양 서버 연결 실패';
+  try{marineDataResult=await getJson(marineUrl('nearest'));marineError=''}catch(e2){marineError=e2?.message||marineError}
+ }
  if(!selected||selected.lat!==point.lat||selected.lng!==point.lng)return;
- const wc=w?.current||{},mc=m?.current||{};
- const weatherOK=Object.keys(wc).length>0,marineOK=Object.keys(mc).length>0;
- const errorParts=[];
- if(!weatherOK)errorParts.push('날씨 자료: '+(weatherResult.status==='rejected'?(weatherResult.reason?.message||'연결 실패'):'현재 자료 없음'));
- if(!marineOK)errorParts.push('바다 자료: '+(marineResult.status==='rejected'?(marineResult.reason?.message||'연결 실패'):'해당 좌표 자료 없음'));
+ const wc=selectConditions(weatherDataResult),mc=selectConditions(marineDataResult);
+ const weatherOK=hasValues(wc),marineOK=hasValues(mc);
+ if(!weatherOK&&!weatherError)weatherError='현재 위치의 날씨 예측값이 없습니다.';
+ if(!marineOK&&!marineError)marineError='현재 위치 주변의 해양 예측값이 없습니다.';
  const val=(x,unit,digits=1)=>x==null||!Number.isFinite(Number(x))?'자료 없음':Number(x).toFixed(digits)+unit;
  const cards=[
   ['날씨',weatherOK?weatherText(wc.weather_code,wc.is_day):'자료 없음'],
@@ -498,11 +491,14 @@ async function loadWeather(){
   ['기준시각',wc.time||mc.time||'자료 없음']
  ];
  weatherData={wind:wc.wind_speed_10m,windDir:wc.wind_direction_10m,wave:mc.wave_height,waveDir:mc.wave_direction,wavePeriod:mc.wave_period,currentVelocity:mc.ocean_current_velocity,currentDir:mc.ocean_current_direction,temp:mc.sea_surface_temperature,airTemp:wc.temperature_2m,weatherCode:wc.weather_code,weather:weatherOK?weatherText(wc.weather_code,wc.is_day):'자료 없음',time:wc.time||mc.time||''};
- $('weather').innerHTML=cards.map(([key,value])=>`<div class="metric"><small>${key}</small><b style="font-size:${key==='기준시각'?'12':'16'}px">${esc(String(value))}</b></div>`).join('')+(errorParts.length?`<div class="empty" style="grid-column:1/-1">${errorParts.map(esc).join(' · ')}. 위치를 바꾸거나 아래의 '자동 환경정보 다시 불러오기'를 눌러 주세요.</div>`:'');
+ const errors=[];if(!weatherOK)errors.push('날씨 조회 실패: '+weatherError);if(!marineOK)errors.push('해양 조회 실패: '+marineError);
+ $('weather').innerHTML=cards.map(([key,value])=>`<div class="metric"><small>${key}</small><b style="font-size:${key==='기준시각'?'12':'16'}px">${esc(String(value))}</b></div>`).join('')+(errors.length?`<div class="empty" style="grid-column:1/-1">${errors.map(esc).join('<br>')}<br>인터넷 연결을 확인한 뒤 다시 불러오기를 눌러 주세요.</div>`:'');
  $('windDir').value=weatherOK?direction(wc.wind_direction_10m):'';
  $('wind').value=wc.wind_speed_10m??'';$('wave').value=mc.wave_height??'';
  $('waveDir').value=marineOK?direction(mc.wave_direction):'';$('airTemp').value=wc.temperature_2m??'';
  $('weatherCondition').value=weatherOK?weatherText(wc.weather_code,wc.is_day):'';$('temp').value=mc.sea_surface_temperature??'';
+ if(weatherOK||marineOK)status('환경정보 조회 완료'+(errors.length?' · 일부 항목은 자료 없음':''));
+ else status('환경정보 서버에서 자료를 받지 못했습니다. 아래 오류 내용을 확인해 주세요.');
 }
 $('refreshWeather').onclick=loadWeather;
 $('toRecord').onclick=()=>{if(!selected){alert('먼저 지도를 터치해 낚시 위치를 선택해 주세요.');return}document.querySelector('[data-tab="writePanel"]').click()};
